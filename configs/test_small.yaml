@@ -1,0 +1,43 @@
+project:
+  name: stock-loop-lab-test
+
+data:
+  source: yfinance
+  tickers: ["SPY"]
+  start_date: "2022-01-01"
+  end_date: "2024-01-01"
+  interval: "1d"
+  csv_dir: "data"
+
+backtest:
+  initial_capital: 100000
+  transaction_cost_bps: 5
+  slippage_bps: 5
+  risk_free_rate: 0.02
+
+validation:
+  train_ratio: 0.7
+  min_test_sharpe: 0.0
+  max_drawdown_limit: -0.40
+  min_trades: 1
+  require_positive_test_cagr: false
+
+loop:
+  max_iterations: 10
+  patience: 25
+  top_n_reports: 3
+
+strategies:
+  sma_crossover:
+    enabled: true
+    fast_windows: [20, 50]
+    slow_windows: [100, 200]
+
+  rsi_mean_reversion:
+    enabled: false
+
+  momentum:
+    enabled: false
+
+  volatility_filter:
+    enabled: false

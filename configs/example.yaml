@@ -1,0 +1,51 @@
+project:
+  name: stock-loop-lab
+
+data:
+  source: yfinance
+  tickers: ["SPY", "QQQ", "AAPL", "MSFT"]
+  start_date: "2018-01-01"
+  end_date: null
+  interval: "1d"
+  csv_dir: "data"
+
+backtest:
+  initial_capital: 100000
+  transaction_cost_bps: 5
+  slippage_bps: 5
+  risk_free_rate: 0.02
+
+validation:
+  train_ratio: 0.7
+  min_test_sharpe: 0.2
+  max_drawdown_limit: -0.35
+  min_trades: 3
+  require_positive_test_cagr: true
+
+loop:
+  max_iterations: 200
+  patience: 50
+  top_n_reports: 5
+
+strategies:
+  sma_crossover:
+    enabled: true
+    fast_windows: [10, 20, 50]
+    slow_windows: [50, 100, 200]
+
+  rsi_mean_reversion:
+    enabled: true
+    windows: [10, 14, 21]
+    oversold_levels: [25, 30, 35]
+    exit_levels: [50, 55, 60]
+
+  momentum:
+    enabled: true
+    lookback_windows: [20, 60, 120]
+    holding_filters: [0.0]
+
+  volatility_filter:
+    enabled: true
+    sma_windows: [50, 100, 200]
+    volatility_windows: [20, 60]
+    max_volatility_levels: [0.15, 0.25, 0.35]

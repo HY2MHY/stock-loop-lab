@@ -1,0 +1,64 @@
+# 用户策略回测：RSI<30 买入、RSI>55 退出、跌破 20 日均线清仓（rsi_sma_stop）
+# 对照：纯 RSI 均值回归（无均线止损）与买入持有基准
+# 标的：持仓链 SK 韩股 / MRVL / WDC（NAND 周期代理）/ SNDK（2025-03 分拆上市）
+# 注意：000660.KS 为韩元计价；引擎是 0/1 全仓信号，"分批买入"简化为一次性进场
+
+project:
+  name: rsi-backtest
+
+data:
+  source: yfinance
+  tickers: ["000660.KS", "MRVL", "WDC", "SNDK"]
+  start_date: "2023-01-01"
+  end_date: null
+  interval: "1d"
+  csv_dir: "data"
+
+backtest:
+  initial_capital: 100000
+  transaction_cost_bps: 5
+  slippage_bps: 5
+  risk_free_rate: 0.02
+
+validation:
+  train_ratio: 0.7
+  min_test_sharpe: 0.0
+  max_drawdown_limit: -0.40
+  min_trades: 0
+  require_positive_test_cagr: false
+
+loop:
+  max_iterations: 30
+  patience: 25
+  top_n_reports: 5
+
+strategies:
+  sma_crossover:
+    enabled: false
+  rsi_mean_reversion:
+    enabled: true
+    windows: [14]
+    oversold_levels: [30]
+    exit_levels: [55]
+  rsi_sma_stop:
+    enabled: true
+    windows: [14]
+    oversold_levels: [30]
+    exit_levels: [55]
+    sma_stop_windows: [20]
+  momentum:
+    enabled: false
+  volatility_filter:
+    enabled: false
+
+llm:
+  provider: auto
+  temperature: 0.3
+  timeout_s: 60
+  allow_llm: true
+
+agent:
+  enabled: true            # 仅用于报告 AI 洞察；搜索/点评关闭，跑的是确定性回测
+  enable_agentic_search: false
+  enable_critique: false
+  enable_report: true

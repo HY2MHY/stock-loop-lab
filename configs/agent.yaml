@@ -1,0 +1,84 @@
+# AI Agent 模式配置示例：所有 agent 功能全开。
+# 用法:
+#   stock-loop run --config configs/agent.yaml          # agentic 搜索 + 点评 + AI 报告
+#   stock-loop nl-strategy "RSI 超卖买入，14日窗口" --config configs/agent.yaml
+#   stock-loop insights --config configs/agent.yaml     # 从已有 journal 重新生成 AI 报告
+#
+# LLM 接入（双 Provider）:
+#   - provider: auto  -> 优先 Anthropic 兼容端点（需 pip install -e ".[llm]"，
+#     读 ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN 环境变量），否则探测本地 Ollama。
+#   - provider: ollama -> 本地 Ollama（HTTP 直连，无额外依赖）。
+#   - provider: none / llm.allow_llm: false -> 完全离线，agent 功能自动回退到网格搜索。
+
+project:
+  name: stock-loop-lab-agent
+
+data:
+  source: yfinance
+  tickers: ["SPY", "QQQ", "AAPL", "MSFT"]
+  start_date: "2018-01-01"
+  end_date: null
+  interval: "1d"
+  csv_dir: "data"
+
+backtest:
+  initial_capital: 100000
+  transaction_cost_bps: 5
+  slippage_bps: 5
+  risk_free_rate: 0.02
+
+validation:
+  train_ratio: 0.7
+  min_test_sharpe: 0.2
+  max_drawdown_limit: -0.35
+  min_trades: 3
+  require_positive_test_cagr: true
+
+loop:
+  max_iterations: 200
+  patience: 50
+  top_n_reports: 5
+
+strategies:
+  sma_crossover:
+    enabled: true
+    fast_windows: [10, 20, 50]
+    slow_windows: [50, 100, 200]
+
+  rsi_mean_reversion:
+    enabled: true
+    windows: [10, 14, 21]
+    oversold_levels: [25, 30, 35]
+    exit_levels: [50, 55, 60]
+
+  momentum:
+    enabled: true
+    lookback_windows: [20, 60, 120]
+    holding_filters: [0.0]
+
+  volatility_filter:
+    enabled: true
+    sma_windows: [50, 100, 200]
+    volatility_windows: [20, 60]
+    max_volatility_levels: [0.15, 0.25, 0.35]
+
+llm:
+  provider: auto          # auto | ollama | anthropic | none
+  ollama_model: "qwen2.5:3b"
+  ollama_base_url: "http://localhost:11434"
+  anthropic_model: ""     # 留空 -> ANTHROPIC_MODEL 环境变量 -> SDK 默认
+  temperature: 0.3        # 保持低温度以提高 JSON 输出稳定性
+  timeout_s: 60
+  max_tokens: 1024
+  allow_llm: true
+
+agent:
+  enabled: true           # 总开关；false = 完全旧版确定性网格行为
+  enable_agentic_search: true   # LLM 根据历史迭代提议下一轮参数组合
+  enable_critique: true         # 每个 accepted 迭代由 LLM 写点评（写入 journal）
+  enable_report: true           # summary.md 含 "AI Research Insights" 章节
+  proposals_per_round: 3        # 每次 LLM 调用提议 K 个候选
+  history_window: 20            # 喂给 LLM 的最近迭代数
+  min_history_for_search: 5     # 迭代少于该值时跳过 LLM 提议
+  seed_sample_size: 4           # 进入 agentic 阶段前先确定性跑几个网格样本
+  max_proposal_retries: 1       # 校验失败后的重试次数，之后回退网格
