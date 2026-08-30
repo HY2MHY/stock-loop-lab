@@ -1,165 +1,100 @@
-# stock-loop-lab
+# Stock Loop Lab｜约束型 Agent 回测研究闭环
 
-Local loop-engineering system for stock-market research and backtesting.
+> 将自然语言研究目标转化为可验证的策略参数，在明确的策略白名单和风险边界内完成回测、校验、复盘与报告。
 
-> **⚠️ For research and education only. Not financial advice. Past performance does not guarantee future results.**
+[English](README.en.md) · [项目案例](docs/CASE_STUDY.zh-CN.md) · [架构](docs/ARCHITECTURE.md) · [评测](docs/EVALUATION.md) · [失败分析](docs/FAILURE_ANALYSIS.md)
 
-## What is this?
+**状态：** 个人项目 / 本地研究原型（prototype）<br>
+**职责：** 独立完成回测引擎、Agent 参数搜索、校验与降级、CLI、报告和测试<br>
+**边界：** 不连接券商、不执行交易、不生成或运行任意代码，不构成投资建议
 
-`stock-loop-lab` implements a controlled research loop that automates strategy discovery and validation:
+## 快速了解
 
+- **完整研究闭环：** `PLAN → RUN → VALIDATE → CRITIQUE → ADJUST → REPORT`
+- **9 种内置策略：** Buy & Hold、SMA/EMA 趋势、RSI 均值回归、动量、成交量确认、波动率过滤等
+- **14 项绩效与风险指标：** 包括 CAGR、Sharpe、Sortino、Calmar、最大回撤、换手率和交易次数
+- **回测约束：** 日频、只做多、信号延后一日执行，并纳入交易成本与滑点
+- **Agent 安全边界：** 只能选择策略注册表中的名称和类型化参数；无效或重复提案被拒绝，失败时确定性回退到网格搜索
+- **可复现验证：** 当前测试套件包含 160 项自动化测试，覆盖指标、策略、回测、Agent 校验、搜索、降级和报告
+
+## 为什么需要 Agent
+
+普通网格搜索稳定、可复现，但不能理解“希望降低回撤，同时保留趋势收益”这类自然语言目标。Stock Loop Lab 让 LLM 负责解释目标和提出候选参数，所有候选仍必须经过确定性验证：
+
+```text
+研究目标
+   ↓
+LLM 提议策略名称与参数
+   ↓
+策略白名单 → 类型校验 → 范围校验 → 跨参数约束 → 重复提案检查
+   ↓                         失败
+回测与训练/测试验证 ←──────── 网格搜索降级
+   ↓
+JSONL 研究日志 + Markdown 报告 + CSV 指标 + 曲线图
 ```
-PLAN → RUN → VALIDATE → CRITIQUE → ADJUST → REPORT
-```
 
-It is **not** a trading bot. It does not connect to broker APIs, does not place orders, and does not provide financial advice.
+LLM 不接触交易账户，也不能生成 Python 代码。即使模型不可用或返回错误 JSON，研究流程仍可通过确定性网格继续运行。
 
-## Features
-
-- Download historical data via yfinance (or load from CSV)
-- Compute technical indicators (SMA, EMA, RSI, MACD, ATR, volatility, momentum) without look-ahead bias
-- 5 built-in strategy families: Buy & Hold, SMA Crossover, RSI Mean Reversion, Momentum, Volatility Filter
-- Long-only daily-backtest engine with transaction costs and slippage
-- Train/test split validation with rejection rules
-- 15+ performance metrics (Sharpe, Sortino, Calmar, drawdown, etc.)
-- Loop engine with JSONL journal, persistence, and early stopping
-- Markdown research reports, CSV export, and equity/drawdown plots
-- **AI Agent mode** (optional LLM): natural-language strategy generation,
-  agentic parameter search, per-iteration AI critiques, and an AI-written
-  research-insights section — via local Ollama or an Anthropic-compatible relay
-
-## Quick Start
+## 快速开始
 
 ```bash
-# Install
+git clone https://github.com/HY2MHY/stock-loop-lab.git
+cd stock-loop-lab
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e ".[dev]"
+```
 
-# Run the loop engine (deterministic grid search)
+运行确定性研究循环：
+
+```bash
 stock-loop run --config configs/example.yaml
-
-# Or via module
-python -m stock_loop_lab.cli run --config configs/example.yaml
-
-# Regenerate reports from journal
-stock-loop report --latest
-
-# Clean outputs
-stock-loop clean-outputs
 ```
 
-## AI Agent Mode
-
-The agent features need an LLM. Two providers are supported (dual-provider):
-
-| Provider | How to enable | Notes |
-|----------|---------------|-------|
-| Ollama (local) | `llm.provider: ollama` or `auto` | Plain HTTP to `localhost:11434` — no extra pip package. Default model `qwen2.5:3b`. |
-| Anthropic-compatible relay | `pip install -e ".[llm]"` + `llm.provider: anthropic` or `auto` | Uses `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN` env vars. |
-
-`llm.provider: none` or `llm.allow_llm: false` keeps the system fully offline:
-every agent feature degrades gracefully back to the deterministic grid loop.
+运行 Agent 参数搜索：
 
 ```bash
-# Agentic search + AI critiques + AI research report
+# 本地 Ollama，或按 .env.example 配置 Anthropic-compatible endpoint
 stock-loop run --config configs/agent.yaml
-
-# One-shot: describe a strategy in Chinese/English, get a backtest
-stock-loop nl-strategy "RSI均值回归，14日窗口，超卖30买入，回到55卖出" --config configs/agent.yaml
-
-# Regenerate reports from an existing journal with the AI insights section
-stock-loop insights --config configs/agent.yaml
-stock-loop report --latest --ai
 ```
 
-**Safety boundary**: the LLM can only pick from the 5 existing strategy families
-with typed, range-constrained parameters — it never generates or executes
-arbitrary code. Invalid/repetitive proposals are rejected with a retry and the
-loop falls back to the grid, so it can never hang or crash on bad LLM output.
-
-**Note on iteration order**: with `agent.enabled: true`, the loop seeds a small
-deterministic grid sample first and then lets the LLM propose candidates; the
-iteration order therefore differs from the legacy exhaustive grid. Set
-`agent.enabled: false` for the exact legacy order.
-
-## Project Structure
-
-```
-stock-loop-lab/
-  README.md
-  pyproject.toml
-  configs/example.yaml          # Configuration
-  configs/agent.yaml            # AI-agent mode configuration
-  src/stock_loop_lab/
-    __init__.py
-    cli.py                      # CLI entry point
-    config.py                   # Pydantic config models
-    data.py                     # Data loading (yfinance / CSV / synthetic)
-    indicators.py               # Technical indicators
-    strategies.py               # Strategy signal generators
-    backtest.py                 # Backtest engine
-    metrics.py                  # Performance metrics
-    loop_engine.py              # Loop orchestrator (static + agentic paths)
-    reporting.py                # Report generation
-    utils.py                    # Utilities
-    agent/                      # AI agent layer
-      provider.py               # LLM providers (Ollama HTTP / Anthropic / None)
-      parsing.py                # Tolerant LLM-JSON extraction
-      validation.py             # Strategy param validation (registry-only)
-      prompts.py                # Bilingual prompt templates
-      history.py                # Journal digest for the LLM
-      search.py                 # ProposalGenerator + NL strategy generation
-  tests/                        # pytest tests
-  outputs/                      # Generated reports and plots
-```
-
-## Outputs
-
-After a run, `outputs/` contains:
-
-| File | Description |
-|------|-------------|
-| `summary.md` | Full Markdown research report |
-| `results.csv` | All loop iterations as CSV |
-| `loop_journal.jsonl` | Append-only JSONL journal |
-| `equity_curve_*.png` | Equity curve plots |
-| `drawdown_*.png` | Drawdown plots |
-
-## Configuration
-
-See `configs/example.yaml` for all options. Key sections:
-
-- **data**: tickers, date range, interval, CSV fallback
-- **backtest**: initial capital, costs, slippage, risk-free rate
-- **validation**: train/test split, rejection thresholds
-- **loop**: max iterations, patience, top-N reporting
-- **strategies**: per-strategy parameter grids
-
-## Offline / CSV Mode
-
-If yfinance is unavailable, place CSV files in the `data/` directory:
-
-```
-data/AAPL.csv   # columns: Date, Open, High, Low, Close, Volume
-data/MSFT.csv
-```
-
-Set `data.source: csv` or `data.csv_dir: "data"` in config.
-
-## Limitations
-
-- Daily bars only (no intraday)
-- Long-only strategies (no short, leverage, options)
-- Fixed transaction cost and slippage estimates
-- Grid search parameter optimization (exhaustive; may miss edge cases)
-- Survivorship bias: only tickers that existed for the full period
-- Past performance ≠ future results
-
-## Testing
+从自然语言生成受约束策略：
 
 ```bash
-pytest
+stock-loop nl-strategy "RSI 均值回归，14 日窗口，超卖 30 买入，回到 55 卖出" --config configs/agent.yaml
 ```
 
-## License
+运行测试：
 
-MIT
+```bash
+pytest -q
+```
+
+## 输出
+
+| 文件 | 用途 |
+|---|---|
+| `summary.md` | 研究过程、候选结果与限制说明 |
+| `results.csv` | 每次迭代的指标和验收结果 |
+| `loop_journal.jsonl` | 可追加、可追溯的研究日志 |
+| `equity_curve_*.png` | 权益曲线 |
+| `drawdown_*.png` | 回撤曲线 |
+
+生成文件默认位于 `outputs/`，已被 `.gitignore` 排除，避免将本地研究数据和大文件提交到仓库。
+
+## 数据与配置
+
+- 默认通过 `yfinance` 下载公开历史行情，也支持本地 CSV。
+- Agent 可使用本地 Ollama 或 Anthropic-compatible endpoint；环境变量模板见 [.env.example](.env.example)。
+- API token、生成报告、缓存和本地行情文件不进入版本库。
+
+## 当前限制
+
+- 仅支持日频、只做多策略，不支持做空、杠杆、期权或盘中执行。
+- 训练/测试切分降低了直接过拟合风险，但不能消除幸存者偏差、参数挖掘偏差或市场结构变化。
+- 回测结果只说明历史数据上的模拟表现，不代表未来收益。
+- 当前没有券商执行、实时风控、多用户权限或线上服务。
+
+## 免责声明
+
+本项目仅用于软件工程、Agent 约束设计和量化研究方法验证，不构成投资建议。历史回测表现不代表未来结果。
